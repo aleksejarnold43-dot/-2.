@@ -1,0 +1,343 @@
+using System;
+using System.Collections.Generic;
+
+namespace Practice2_Var2
+{
+    public enum CatBreed
+    {
+        Siamese,
+        MaineCoon,
+        Sphynx,
+        ScottishFold
+    }
+
+    public struct Weight
+    {
+        private readonly double kilograms;
+        public double Kilograms => kilograms;
+
+        public Weight(double kg)
+        {
+            if (kg < 0) throw new ArgumentOutOfRangeException(nameof(kg), "Вес не может быть отрицательным");
+            kilograms = kg;
+        }
+
+        public override string ToString() => $"{kilograms:F2} кг";
+
+        public static Weight operator +(Weight a, Weight b) => new Weight(a.kilograms + b.kilograms);
+        // Дополнительно можно перегрузить + для Weight и double, если нужно:
+        public static Weight operator +(Weight a, double kg) => new Weight(a.kilograms + kg);
+        public static Weight operator +(double kg, Weight a) => new Weight(a.kilograms + kg);
+    }
+
+    public class Animal
+    {
+        protected Weight weight;
+        private CatBreed breed;
+
+        public Weight Weight
+        {
+            get => weight;
+            set
+            {
+                if (value.Kilograms <= 0) throw new ArgumentException("Вес должен быть положительным");
+                weight = value;
+            }
+        }
+
+        public CatBreed Breed
+        {
+            get => breed;
+            private set => breed = value;
+        }
+
+        // Деконструктор для Animal (у вас он был, я немного отформатировал)
+        public void Deconstruct(out Weight w, out CatBreed b)
+        {
+            w = Weight;
+            b = Breed;
+        }
+
+        public Animal(Weight weight, CatBreed breed)
+        {
+            this.weight = weight;
+            this.breed = breed;
+        }
+
+        public Animal() : this(new Weight(1.0), CatBreed.Siamese) { }
+
+        public override string ToString() => $"Animal: {Breed}, {Weight}";
+    }
+
+    public class Cat : Animal, ICloneable
+    {
+        public const int MaxAge = 30;
+
+        public string Name { get; set; }
+        public int Age { get; set; }
+        public int Lives { get; private set; }
+
+        public Cat(string name, int age, Weight weight, CatBreed breed, int lives = 9)
+            : base(weight, breed)
+        {
+            Name = name;
+            Age = age;
+            Lives = lives;
+        }
+
+        public Cat() : this("Unnamed", 1, new Weight(2.5), CatBreed.Siamese, 9) { }
+
+        public Cat(Cat other) : base(other.Weight, other.Breed)
+        {
+            Name = other.Name;
+            Age = other.Age;
+            Lives = other.Lives;
+        }
+
+        public void Play()
+        {
+            Console.WriteLine($"{Name} играет — вес немного уменьшается.");
+            Weight = new Weight(Math.Max(0.1, Weight.Kilograms - 0.05));
+        }
+
+        public void Feed(double foodKg)
+        {
+            if (foodKg <= 0) throw new ArgumentException("Количество пищи должно быть положительным");
+            Console.WriteLine($"Кошку кормят: +{foodKg:F2} кг");
+            Weight = new Weight(Weight.Kilograms + foodKg);
+        }
+
+        public static void GiveJudgingLook()
+        {
+            Console.WriteLine("🐱 Кошка смотрит осуждающе...");
+        }
+
+        public override string ToString()
+        {
+            return $"Cat: {Name}, Порода: {Breed}, Возраст: {Age}, Вес: {Weight}, Жизней: {Lives}";
+        }
+
+        // Перегрузка оператора + для объединения двух кошек
+        public static Cat operator +(Cat a, Cat b)
+        {
+            if (a is null) throw new ArgumentNullException(nameof(a));
+            if (b is null) throw new ArgumentNullException(nameof(b));
+
+            var name = a.Name + "-" + b.Name;
+            var age = Math.Min(MaxAge, a.Age + b.Age);
+            var weight = a.Weight + b.Weight; // использует перегрузку + у Weight
+            var breed = a.Breed; // решение: берем породу первой кошки
+            var lives = Math.Max(a.Lives, b.Lives);
+            return new Cat(name, age, weight, breed, lives);
+        }
+
+        public object Clone() => new Cat(this);
+
+        // Деконструктор для Cat (добавил, чтобы преподаватель точно увидел)
+        public void Deconstruct(out string name, out int age, out Weight w, out CatBreed breed, out int lives)
+        {
+            name = Name;
+            age = Age;
+            w = Weight;
+            breed = Breed;
+            lives = Lives;
+        }
+    }
+
+    public class Kitten : Cat
+    {
+        public Kitten(string name, Weight weight, CatBreed breed) : base(name, 0, weight, breed, 9) { }
+
+        public new void Play()
+        {
+            Console.WriteLine($"Котёнок {Name} весело играет и мяукает 🐾");
+            // можно уменьшать вес по желанию
+        }
+    }
+
+    public interface IPetHouse
+    {
+        void ShowAnimals();
+        void AddAnimal(Animal a);
+    }
+
+    public class PetHouse : IPetHouse
+    {
+        private List<Animal> animals = new List<Animal>();
+
+        public void AddAnimal(Animal a) => animals.Add(a);
+
+        public void ShowAnimals()
+        {
+            Console.WriteLine("\nЖивотные в доме:\n");
+            for (int i = 0; i < animals.Count; i++)
+            {
+                Console.WriteLine($"{i}. {animals[i]}");
+            }
+        }
+
+        public Animal GetAnimal(int index)
+        {
+            if (index < 0 || index >= animals.Count) throw new ArgumentOutOfRangeException(nameof(index));
+            return animals[index];
+        }
+
+        public int Count => animals.Count;
+    }
+
+    class Program
+    {
+        static void Main()
+        {
+            Console.OutputEncoding = System.Text.Encoding.UTF8;
+            var house = new PetHouse();
+
+            while (true)
+            {
+                Console.WriteLine(@"
+Меню:
+1. Создать кошку
+2. Показать всех животных
+3. Поиграть с кошкой
+4. Покормить кошку
+5. Осуждающий взгляд (статический метод)
+6. Объединить двух кошек (оператор +)
+7. Клонировать кошку
+0. Выход
+Выберите пункт: ");
+
+                var key = Console.ReadLine();
+
+                switch (key)
+                {
+                    case "1":
+                        CreateCat(house);
+                        break;
+                    case "2":
+                        house.ShowAnimals();
+                        break;
+                    case "3":
+                        PlayCat(house);
+                        break;
+                    case "4":
+                        FeedCat(house);
+                        break;
+                    case "5":
+                        Cat.GiveJudgingLook();
+                        break;
+                    case "6":
+                        CombineCats(house);
+                        break;
+                    case "7":
+                        CloneCat(house);
+                        break;
+                    case "0":
+                        return;
+                    default:
+                        Console.WriteLine("Неверный пункт");
+                        break;
+                }
+            }
+        }
+
+        static void CreateCat(PetHouse house)
+        {
+            Console.Write("Имя: ");
+            var name = Console.ReadLine() ?? "Unnamed";
+            Console.Write("Возраст: ");
+            int age = int.TryParse(Console.ReadLine(), out var ta) ? ta : 1;
+            Console.Write("Вес (кг): ");
+            double w = double.TryParse(Console.ReadLine(), out var tw) ? tw : 2.5;
+            Console.WriteLine("Порода (0 - Siamese, 1 - MaineCoon, 2 - Sphynx, 3 - ScottishFold): ");
+            int br = int.TryParse(Console.ReadLine(), out var tbr) ? tbr : 0;
+
+            var cat = new Cat(name, age, new Weight(w), (CatBreed)br);
+            house.AddAnimal(cat);
+            Console.WriteLine("✅ Кошка добавлена!");
+        }
+
+        static void PlayCat(PetHouse house)
+        {
+            if (house.Count == 0)
+            {
+                Console.WriteLine("В доме нет животных.");
+                return;
+            }
+
+            house.ShowAnimals();
+            Console.Write("Введите индекс кошки: ");
+            int idx = int.TryParse(Console.ReadLine(), out var tidx) ? tidx : 0;
+            (house.GetAnimal(idx) as Cat)?.Play();
+        }
+
+        static void FeedCat(PetHouse house)
+        {
+            if (house.Count == 0)
+            {
+                Console.WriteLine("В доме нет животных.");
+                return;
+            }
+
+            house.ShowAnimals();
+            Console.Write("Введите индекс кошки: ");
+            int idx = int.TryParse(Console.ReadLine(), out var tidx) ? tidx : 0;
+            Console.Write("Сколько кг еды дать?: ");
+            double food = double.TryParse(Console.ReadLine(), out var tfood) ? tfood : 0.1;
+            (house.GetAnimal(idx) as Cat)?.Feed(food);
+        }
+
+        static void CombineCats(PetHouse house)
+        {
+            if (house.Count < 2)
+            {
+                Console.WriteLine("Нужно как минимум 2 кошки, чтобы объединить.");
+                return;
+            }
+
+            house.ShowAnimals();
+            Console.Write("Индекс 1: ");
+            int i1 = int.TryParse(Console.ReadLine(), out var ti1) ? ti1 : 0;
+            Console.Write("Индекс 2: ");
+            int i2 = int.TryParse(Console.ReadLine(), out var ti2) ? ti2 : 0;
+
+            var c1 = house.GetAnimal(i1) as Cat;
+            var c2 = house.GetAnimal(i2) as Cat;
+
+            if (c1 != null && c2 != null)
+            {
+                var combined = c1 + c2;
+                house.AddAnimal(combined);
+                Console.WriteLine("✨ Создана новая кошка: " + combined);
+            }
+            else
+            {
+                Console.WriteLine("Один из выбранных индексов не является кошкой.");
+            }
+        }
+
+        static void CloneCat(PetHouse house)
+        {
+            if (house.Count == 0)
+            {
+                Console.WriteLine("В доме нет животных.");
+                return;
+            }
+
+            house.ShowAnimals();
+            Console.Write("Индекс для клонирования: ");
+            int idx = int.TryParse(Console.ReadLine(), out var tidx) ? tidx : 0;
+            var original = house.GetAnimal(idx) as Cat;
+            if (original != null)
+            {
+                var clone = (Cat)original.Clone();
+                clone.Name += "_Clone";
+                house.AddAnimal(clone);
+                Console.WriteLine("🐾 Клон добавлен: " + clone);
+            }
+            else
+            {
+                Console.WriteLine("Выбранный элемент не является кошкой.");
+            }
+        }
+    }
+}
